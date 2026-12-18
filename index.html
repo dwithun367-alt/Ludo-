@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ludo Online Room</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+body{margin:0;background:#1a1a2e;display:flex;justify-content:center;font-family:Arial}
+.phone{width:380px;min-height:100vh;background:linear-gradient(#2b9de8,#6a2ee8);padding:10px}
+.top{color:white;display:flex;justify-content:space-between;font-weight:bold}
+.board{width:360px;height:360px;background:white;margin:10px auto;position:relative;border:3px solid #000;display:grid;grid-template-columns:repeat(15,1fr);grid-template-rows:repeat(15,1fr)}
+.cell{border:.5px solid #eee;font-size:14px;text-align:center;line-height:22px}
+.base{position:absolute;width:144px;height:144px;display:flex;align-items:center;justify-content:center;z-index:2}
+.rB{background:#ff3b3b;top:0;left:0}.gB{background:#2ecc71;top:0;right:0}.yB{background:#f1c40f;bottom:0;left:0}.bB{background:#3498db;bottom:0;right:0}
+.inner{background:white;width:104px;height:104px;border-radius:6px}
+.center{position:absolute;top:144px;left:144px;width:72px;height:72px;background:#eee;display:flex;align-items:center;justify-content:center;font-size:26px;z-index:2;border:2px solid #000}
+.token{position:absolute;width:24px;height:24px;border-radius:50%;border:2px solid white;z-index:10;cursor:pointer;box-shadow:0 2px 5px #0008}
+.bottom{display:flex;justify-content:space-between;align-items:center;background:#fff3;padding:10px;border-radius:12px}
+button{background:white;border:none;padding:10px 20px;border-radius:10px;font-size:16px;font-weight:bold;cursor:pointer}
+.dice{font-size:48px;background:white;width:60px;height:60px;display:flex;align-items:center;justify-content:center;border-radius:12px}
+.setup{background:white;border-radius:16px;padding:15px;margin-top:10px;text-align:center}
+.opt{padding:10px 16px;margin:4px;border:2px solid #ddd;border-radius:12px;display:inline-block;cursor:pointer;font-weight:bold}
+.opt.sel{border-color:#000;transform:scale(1.05);background:#eef}
+.colorBtn{width:50px;height:50px;border-radius:50%;display:inline-block;margin:5px;cursor:pointer;border:3px solid #ddd}
+.colorBtn.sel{border-color:#000;transform:scale(1.1)}
+.base.active{animation:blink 0.8s infinite;box-shadow:0 0 20px 5px #fff inset,0 0 25px 5px gold}
+@keyframes blink{0%{filter:brightness(1)}50%{filter:brightness(1.4)}100%{filter:brightness(1)}}
+#winOverlay{position:absolute;top:0;left:0;width:360px;height:360px;background:#000000cc;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#winOverlay h1{color:gold;font-size:34px;margin:0;animation:pop 0.6s infinite alternate}
+@keyframes pop{from{transform:scale(1)}to{transform:scale(1.15)}}
+.rankBox{background:white;padding:12px 20px;border-radius:12px;margin-top:10px;width:240px}
+input{padding:12px;border:2px solid #ddd;border-radius:12px;font-size:18px;text-align:center;width:140px;text-transform:uppercase;font-weight:bold}
+.playerRow{display:flex;align-items:center;gap:8px;background:#f5f5f5;padding:8px 12px;border-radius:10px;margin:5px 0;font-weight:bold}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px #000}
+</style></head>
+<body><div class="phone">
+<div class="top"><span id="myNameTop">Player</span><span>🪙 <span id="coins">1250</span></span></div>
+
+<div id="roomMenu" class="setup">
+<h2 style="margin:0">🎲 Ludo Online</h2>
+<p style="color:#666;font-size:13px">Alag phone se khelo - Room banao ya Join karo</p>
+<button onclick="showCreate()" style="background:#2b9de8;color:white;width:100%;padding:14px;font-size:18px">➕ CREATE ROOM</button><br><br>
+<button onclick="showJoin()" style="background:#f1c40f;width:100%;padding:14px;font-size:18px">🔑 JOIN ROOM</button><br><br>
+<button onclick="showOffline()" style="background:#eee;width:100%;padding:12px">📱 Offline - Ek hi phone pe</button>
+</div>
+
+<div id="createDiv" class="setup" style="display:none">
+<h2 style="margin:0">➕ Create Room</h2>
+<p><b>1. Kitne Players?</b></p>
+<div id="playerOpts"><span class="opt" data-p="2">2 Players</span><span class="opt sel" data-p="3">3 Players</span><span class="opt" data-p="4">4 Players</span></div>
+<p><b>2. Tumhara Colour?</b></p>
+<div id="colorOptsCreate"><span class="colorBtn sel" data-c="red" style="background:#ff3b3b"></span><span class="colorBtn" data-c="green" style="background:#2ecc71"></span><span class="colorBtn" data-c="yellow" style="background:#f1c40f"></span><span class="colorBtn" data-c="blue" style="background:#3498db"></span></div>
+<p><b>3. Tumhara Naam</b></p><input id="myNameCreate" value="Player 1" maxlength="12"><br><br>
+<button onclick="createRoom()" style="background:#2ecc71;color:white;width:100%;padding:14px;font-size:18px">Room Banao ▶️</button><br><br><button onclick="backMenu()">⬅ Back</button>
+</div>
+
+<div id="joinDiv" class="setup" style="display:none">
+<h2 style="margin:0">🔑 Join Room</h2>
+<p><b>Room Code Daalo</b></p><input id="joinCode" placeholder="ABC123"><br><br>
+<p><b>Tumhara Naam</b></p><input id="myNameJoin" value="Player 2" maxlength="12"><br><br>
+<button onclick="checkRoom()" style="background:#f1c40f;width:100%;padding:14px;font-size:18px">Room Dhoondo 🔍</button><br><br>
+<div id="joinColorDiv" style="display:none"><p><b>Apna Colour Chuno</b></p><div id="colorOptsJoin"></div><br><button onclick="joinRoom()" style="background:#2ecc71;color:white;width:100%;padding:14px">Join Ho Jao ▶️</button></div>
+<p id="joinMsg" style="color:red;font-size:13px"></p><button onclick="backMenu()">⬅ Back</button>
+</div>
+
+<div id="lobbyDiv" class="setup" style="display:none">
+<h2 style="margin:0">🏠 Room Lobby</h2>
+<p>Room Code: <b id="lobbyCode" style="font-size:24px;color:#2b9de8;letter-spacing:2px"></b> <button onclick="copyCode()" style="padding:5px 10px;font-size:12px">📋 Copy</button></p>
+<p id="lobbyCount" style="color:#666"></p><div id="lobbyPlayers"></div>
+<p id="lobbyWait" style="font-size:13px;color:#888"></p>
+<button id="startBtn" onclick="hostStart()" style="background:#2ecc71;color:white;width:100%;padding:14px;font-size:18px;display:none">START GAME ▶️</button><br><br><button onclick="backMenu()">❌ Room Chhodo</button>
+</div>
+
+<div id="setup" class="setup" style="display:none">
+<h2 style="margin:0">📱 Offline Setup</h2>
+<p><b>Kitne Players?</b></p><div id="playerOpts2"><span class="opt" data-p="2">2 Players</span><span class="opt sel" data-p="3">3 Players</span><span class="opt" data-p="4">4 Players</span></div>
+<p><b>Tumhara Colour?</b></p><div id="colorOpts2"><span class="colorBtn sel" data-c="red" style="background:#ff3b3b"></span><span class="colorBtn" data-c="green" style="background:#2ecc71"></span><span class="colorBtn" data-c="yellow" style="background:#f1c40f"></span><span class="colorBtn" data-c="blue" style="background:#3498db"></span></div>
+<p id="setupInfo"></p><br><button onclick="startOffline()" style="background:#2b9de8;color:white;font-size:20px;padding:12px 40px">START GAME ▶️</button><br><br><button onclick="backMenu()">⬅ Back</button>
+</div>
+
+<div id="game" style="display:none">
+<div class="board" id="board">
+<div class="base rB"><div class="inner"></div></div><div class="base gB"><div class="inner"></div></div><div class="base yB"><div class="inner"></div></div><div class="base bB"><div class="inner"></div></div>
+<div class="center">★</div>
+<div id="winOverlay"><h1 id="winTitle">🏆 WINNER!</h1><div class="rankBox" id="rankList"></div><button onclick="location.reload()" style="background:gold;margin-top:12px">🔄 Naya Game</button></div>
+<div id="t-red-0" class="token" style="background:red"></div><div id="t-red-1" class="token" style="background:red"></div><div id="t-red-2" class="token" style="background:red"></div><div id="t-red-3" class="token" style="background:red"></div>
+<div id="t-green-0" class="token" style="background:#2ecc71"></div><div id="t-green-1" class="token" style="background:#2ecc71"></div><div id="t-green-2" class="token" style="background:#2ecc71"></div><div id="t-green-3" class="token" style="background:#2ecc71"></div>
+<div id="t-yellow-0" class="token" style="background:#f1c40f"></div><div id="t-yellow-1" class="token" style="background:#f1c40f"></div><div id="t-yellow-2" class="token" style="background:#f1c40f"></div><div id="t-yellow-3" class="token" style="background:#f1c40f"></div>
+<div id="t-blue-0" class="token" style="background:#3498db"></div><div id="t-blue-1" class="token" style="background:#3498db"></div><div id="t-blue-2" class="token" style="background:#3498db"></div><div id="t-blue-3" class="token" style="background:#3498db"></div>
+</div>
+<div class="bottom"><span id="turn" style="color:white;font-weight:bold">Red ki Baari</span><button id="goBtn">GO</button><div class="dice" id="dice">🎲</div></div>
+<p style="color:white;text-align:center;font-size:12px">GO dabao, fir goti pe click karo • Kill = +50 • Win = +500 • ★ = Safe</p>
+<button onclick="toggleSound()" id="soundBtn" style="padding:6px 12px;border-radius:20px">🔊 Sound ON</button>
+</div>
+</div>
+<script>
+const socket = io();
+const PATH=[[6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],[1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],[8,14],[8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],[14,7],[14,6],[13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]];
+const HOME_PATH={red:[[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],green:[[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],yellow:[[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],blue:[[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]]};
+const START={red:0,green:13,yellow:39,blue:26};
+const SAFE=[0,8,13,21,26,34,39,47];
+const SAFE_POS=[[6,1],[0,8],[8,13],[13,6],[2,6],[6,12],[12,8],[8,2]];
+const ALL_COLORS=['red','green','yellow','blue'];
+const NAME={red:'Red',green:'Green',yellow:'Yellow',blue:'Blue'};
+const COLOR_HEX={red:'#ff3b3b',green:'#2ecc71',yellow:'#f1c40f',blue:'#3498db'};
+let selectedPlayers=3, myColor='red', myName='Player 1', activePlayers=[], turnIdx=0, turn='red';
+let pos={}, coins=1250, diceValue=0, canMove=false, soundOn=true, finished=[];
+let roomCode='', roomData=null, isHost=false, myRoomColor='red', joinSelColor='', isOnline=false;
+const board=document.getElementById('board');
+for(let r=0;r<15;r++)for(let c=0;c<15;c++){let d=document.createElement('div');d.className='cell';d.style.gridRow=r+1;d.style.gridColumn=c+1; if(SAFE_POS.some(p=>p[0]===r && p[1]===c)){d.innerText='★';d.style.color='#f1c40f';d.style.fontWeight='bold';} board.appendChild(d);}
+socket.on('roomUpdate', (r)=>{ roomData=r; renderLobby(); });
+socket.on('joinError', (msg)=>{ document.getElementById('joinMsg').innerText='❌ '+msg; });
+socket.on('gameStarted', (r)=>{ roomData=r; startGameFromRoom(); });
+socket.on('moveUpdate', ({pos:np, turn:nt})=>{ pos=np; turn=nt; turnIdx=activePlayers.indexOf(turn); for(let c of activePlayers) place(c); highlightTurn(); setMsg(NAME[turn]+' ki Baari - GO dabao'); canMove=false; });
+socket.on('diceUpdate', ({dice})=>{ document.getElementById('dice').textContent=['⚀','⚁','⚂','⚃','⚄','⚅'][dice-1]; });
+function hideAll(){['roomMenu','createDiv','joinDiv','lobbyDiv','setup','game'].forEach(id=>document.getElementById(id).style.display='none');}
+function backMenu(){ hideAll(); document.getElementById('roomMenu').style.display='block'; }
+function showCreate(){ hideAll(); document.getElementById('createDiv').style.display='block'; }
+function showJoin(){ hideAll(); document.getElementById('joinDiv').style.display='block'; }
+function showOffline(){ hideAll(); document.getElementById('setup').style.display='block'; updateOfflineInfo(); }
+document.querySelectorAll('#playerOpts .opt').forEach(el=>el.onclick=()=>{ document.querySelectorAll('#playerOpts .opt').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); selectedPlayers=parseInt(el.dataset.p); });
+document.querySelectorAll('#playerOpts2 .opt').forEach(el=>el.onclick=()=>{ document.querySelectorAll('#playerOpts2 .opt').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); selectedPlayers=parseInt(el.dataset.p); updateOfflineInfo(); });
+document.querySelectorAll('#colorOptsCreate .colorBtn').forEach(el=>el.onclick=()=>{ document.querySelectorAll('#colorOptsCreate .colorBtn').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); myRoomColor=el.dataset.c; });
+document.querySelectorAll('#colorOpts2 .colorBtn').forEach(el=>el.onclick=()=>{ document.querySelectorAll('#colorOpts2 .colorBtn').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); myColor=el.dataset.c; updateOfflineInfo(); });
+function updateOfflineInfo(){ let order=[myColor,...ALL_COLORS.filter(c=>c!==myColor)]; let chosen=order.slice(0,selectedPlayers); document.getElementById('setupInfo').innerText=selectedPlayers+' Players: '+chosen.map(c=>NAME[c]).join(', ')+' • Tum: '+NAME[myColor]; }
+function genCode(){ let chars='ABCDEFGHJKLMNPQRSTUVWXYZ123456789'; let s=''; for(let i=0;i<6;i++) s+=chars[Math.floor(Math.random()*chars.length)]; return s; }
+function createRoom(){ roomCode=genCode(); isHost=true; isOnline=true; myName=document.getElementById('myNameCreate').value.trim()||'Player 1'; myColor=myRoomColor; document.getElementById('myNameTop').innerText=myName+' ('+NAME[myColor]+')'; socket.emit('createRoom', {code:roomCode, maxPlayers:selectedPlayers, name:myName, color:myRoomColor}); showLobby(); }
+function checkRoom(){ let code=document.getElementById('joinCode').value.trim().toUpperCase(); if(!code){ document.getElementById('joinMsg').innerText='❌ Code daalo!'; return; } roomCode=code; document.getElementById('joinMsg').innerText='✅ Colour chuno, fir Join dabao'; document.getElementById('joinColorDiv').style.display='block'; document.getElementById('colorOptsJoin').innerHTML=ALL_COLORS.map(c=>'<span class="colorBtn" data-c="'+c+'" style="background:'+COLOR_HEX[c]+'" onclick="pickJoinColor(this,\''+c+'\')"></span>').join(''); }
+function pickJoinColor(el,c){ document.querySelectorAll('#colorOptsJoin .colorBtn').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); joinSelColor=c; }
+function joinRoom(){ if(!joinSelColor){ document.getElementById('joinMsg').innerText='⚠️ Pehle colour chuno!'; return; } isOnline=true; myName=document.getElementById('myNameJoin').value.trim()||'Player 2'; myColor=joinSelColor; document.getElementById('myNameTop').innerText=myName+' ('+NAME[myColor]+')'; socket.emit('joinRoom', {code:roomCode, name:myName, color:joinSelColor}); showLobby(); }
+function renderLobby(){ if(!roomData) return; document.getElementById('lobbyCode').innerText=roomData.code; document.getElementById('lobbyCount').innerText=roomData.players.length+' / '+roomData.maxPlayers+' Players Joined'; document.getElementById('lobbyPlayers').innerHTML=roomData.players.map((p,i)=>'<div class="playerRow"><span class="dot" style="background:'+COLOR_HEX[p.color]+'"></span>'+(i+1)+'. '+p.name+' - '+NAME[p.color]+(p.isHost?' 👑 Host':'')+'</div>').join(''); let full=roomData.players.length>=roomData.maxPlayers; document.getElementById('lobbyWait').innerText=full?'✅ Sab aa gaye! Host START dabao':'Dost ke join hone ka wait karo... ('+roomData.players.length+'/'+roomData.maxPlayers+')'; document.getElementById('startBtn').style.display=(isHost && full)?'block':'none'; }
+function showLobby(){ hideAll(); document.getElementById('lobbyDiv').style.display='block'; renderLobby(); }
+function copyCode(){ navigator.clipboard.writeText(roomCode); alert('Room Code copy ho gaya: '+roomCode); }
+function hostStart(){ socket.emit('startGame', {code:roomCode}); }
+function startGameFromRoom(){ activePlayers=roomData.players.map(p=>p.color); turn=activePlayers[0]; turnIdx=0; finished=[]; for(let c of ALL_COLORS){ pos[c]=[-1,-1,-1,-1]; for(let i=0;i<4;i++) document.getElementById('t-'+c+'-'+i).style.display=activePlayers.includes(c)?'block':'none'; } hideAll(); document.getElementById('game').style.display='block'; for(let c of activePlayers) place(c); highlightTurn(); setMsg(NAME[turn]+' ki Baari - GO dabao'); }
+function startOffline(){ isOnline=false; let order=[myColor,...ALL_COLORS.filter(c=>c!==myColor)]; activePlayers=order.slice(0,selectedPlayers); turn=activePlayers[0]; turnIdx=0; finished=[]; for(let c of ALL_COLORS){ pos[c]=[-1,-1,-1,-1]; for(let i=0;i<4;i++) document.getElementById('t-'+c+'-'+i).style.display=activePlayers.includes(c)?'block':'none'; } hideAll(); document.getElementById('game').style.display='block'; for(let c of activePlayers) place(c); highlightTurn(); setMsg(NAME[turn]+' ki Baari - GO dabao'); }
+function play(f){ if(!soundOn) return; try{let ctx=new AudioContext(),o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=f;o.start();g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);o.stop(ctx.currentTime+.15);}catch(e){} }
+function toggleSound(){ soundOn=!soundOn; document.getElementById('soundBtn').innerText=soundOn?'🔊 Sound ON':'🔇 Sound OFF'; }
+function setMsg(t){document.getElementById('turn').innerText=t;}
+function highlightTurn(){ document.querySelectorAll('.base').forEach(b=>b.classList.remove('active')); let map={red:'.rB',green:'.gB',yellow:'.yB',blue:'.bB'}; let el=document.querySelector(map[turn]); if(el) el.classList.add('active'); }
+function getHomeXY(color,i){ if(color==='red') return [30,85,30,85][i]; if(color==='green') return [245,300,245,300][i]; if(color==='yellow') return [30,85,30,85][i]; return [245,300,245,300][i]; }
+function getHomeY(color,i){ if(color==='red'||color==='green') return [30,30,85,85][i]; return [245,245,300,300][i]; }
+function place(color){ for(let i=0;i<4;i++){ let el=document.getElementById('t-'+color+'-'+i); if(pos[color][i]===-1){ el.style.left=getHomeXY(color,i)+'px'; el.style.top=getHomeY(color,i)+'px'; } else if(pos[color][i]===-2){ el.style.left='168px'; el.style.top='168px'; } else { let rc; if(pos[color][i]<52){ let idx=(START[color]+pos[color][i])%52; rc=PATH[idx]; } else { rc=HOME_PATH[color][pos[color][i]-52]; } el.style.left=(rc[1]*24+1)+'px'; el.style.top=(rc[0]*24+1)+'px'; } } }
+function checkKill(color,idx){ let t=pos[color][idx]; if(t<0||t>=52) return; let myIdx=(START[color]+t)%52; if(SAFE.includes(myIdx)) return; let oppCount=0; for(let opp of activePlayers){ if(opp===color) continue; for(let oi=0;oi<4;oi++){ let ot=pos[opp][oi]; if(ot>=0&&ot<52 && (START[opp]+ot)%52===myIdx) oppCount++; } } if(oppCount>=2) return; for(let opp of activePlayers){ if(opp===color) continue; for(let oi=0;oi<4;oi++){ let ot=pos[opp][oi]; if(ot>=0&&ot<52){ let oIdx=(START[opp]+ot)%52; if(oIdx===myIdx){ pos[opp][oi]=-1; place(opp); play(200); setMsg(NAME[color]+' ne '+NAME[opp]+' ko KHAA liya! +50'); coins+=50; document.getElementById('coins').innerText=coins; } } } } }
+function checkWin(color){ if(pos[color].filter(p=>p===-2).length===4 && !finished.includes(color)){ finished.push(color); if(activePlayers.length===2){ let loser=activePlayers.find(c=>c!==color); showWinScreen([color,loser]); return; } if(finished.length===activePlayers.length-1){ let loser=activePlayers.find(c=>!finished.includes(c)); showWinScreen([...finished,loser]); return; } setMsg('🎉 '+NAME[color]+' FINISH! Rank '+finished.length); coins+=500; document.getElementById('coins').innerText=coins; play(900); } }
+function showWinScreen(order){ canMove=false; let medals=['🥇 1st - ','🥈 2nd - ','🥉 3rd - ','4th - ']; let html=order.map((c,i)=>'<div style="font-size:18px;font-weight:bold;margin:4px">'+medals[i]+NAME[c]+(i===0?' 🏆 WINNER':'')+(i===order.length-1?' 😢 LOSS':'')+'</div>').join(''); document.getElementById('winTitle').innerText='🏆 '+NAME[order[0]]+' WINS!'; document.getElementById('rankList').innerHTML=html; document.getElementById('winOverlay').style.display='flex'; play(900); setTimeout(()=>play(1200),300); coins+=500; document.getElementById('coins').innerText=coins; }
+function nextTurn(){ turnIdx=(turnIdx+1)%activePlayers.length; turn=activePlayers[turnIdx]; highlightTurn(); if(isOnline) socket.emit('move', {code:roomCode, pos, turn}); }
+function roll(){
+  if(canMove) return;
+  if(isOnline && turn!==myColor){ setMsg('Tumhari baari nahi hai! '+NAME[turn]+' ki baari hai'); return; }
+  let v=Math.floor(Math.random()*6)+1; diceValue=v; document.getElementById('dice').textContent=['⚀','⚁','⚂','⚃','⚄','⚅'][v-1]; play(700);
+  if(isOnline) socket.emit('dice', {code:roomCode, dice:v});
+  let canAny=false; for(let i=0;i<4;i++){ if(pos[turn][i]===-1&&v===6) canAny=true; if(pos[turn][i]>=0&&pos[turn][i]+v<=57) canAny=true; }
+  if(!canAny){ setMsg(NAME[turn]+' ko '+v+' aaya - auto pass...'); setTimeout(()=>{ if(isOnline && turn!==myColor) return; nextTurn(); if(!isOnline) setMsg(NAME[turn]+' ki Baari - GO dabao'); else setMsg(NAME[turn]+' ki Baari'); },1000); return; }
+  canMove=true; setMsg(NAME[turn]+' ko '+v+' aaya - goti pe click karo!');
+}
+for(let c of ALL_COLORS){ for(let i=0;i<4;i++){ document.getElementById('t-'+c+'-'+i).onclick=()=>{ if(!canMove) return; if(c!==turn) return; if(isOnline && c!==myColor) return; if(pos[c][i]===-1 && diceValue!==6) return; if(pos[c][i]>=0 && pos[c][i]+diceValue>57) return; if(pos[c][i]===-1) pos[c][i]=0; else pos[c][i]+=diceValue; if(pos[c][i]>=57){ setMsg(NAME[c]+' ki goti GHAR pahuchi! +100'); coins+=100; document.getElementById('coins').innerText=coins; pos[c][i]=-2; place(c); checkWin(c); } else { place(c); checkKill(c,i); } canMove=false; if(diceValue!==6) nextTurn(); else if(isOnline) socket.emit('move', {code:roomCode, pos, turn}); if(pos[c].filter(p=>p===-2).length!==4) setMsg(NAME[turn]+' ki Baari - GO dabao'); }; } }
+document.getElementById('goBtn').onclick=roll;
+document.getElementById('dice').onclick=roll;
+</script></body></html>
